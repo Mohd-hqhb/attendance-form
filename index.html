@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attendance - Welfare Pavilion</title>
+  <style>
+    body { font-family: Arial; margin:0; padding:0; background:#f3f3f3; display:flex; justify-content:center; align-items:center; height:100vh; }
+    .container { background:#fff; padding:20px; border-radius:10px; box-shadow:0 4px 8px rgba(0,0,0,0.1); width:90%; max-width:400px; text-align:center; }
+    h1 { font-size:22px; margin-bottom:15px; }
+    .input-field { width:100%; padding:10px; margin-bottom:12px; font-size:16px; border:1px solid #ccc; border-radius:5px; }
+    .submit-btn, .sync-btn { width:100%; padding:12px; font-size:16px; border:none; border-radius:5px; cursor:pointer; margin-top:8px; }
+    .submit-btn { background:#4CAF50; color:#fff; }
+    .submit-btn:hover { background:#45a049; }
+    .sync-btn { background:#2196F3; color:#fff; }
+    .sync-btn:hover { background:#1976D2; }
+    .status { margin-top:15px; font-weight:bold; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Attendance - Welfare Pavilion</h1>
+    <form id="attendanceForm">
+      <input type="text" id="itsNo" class="input-field" placeholder="Enter ITS No." maxlength="8" required>
+      <button type="submit" class="submit-btn">Submit</button>
+    </form>
+    <button id="syncNow" class="sync-btn">🔄 Sync Now</button>
+    <div id="status" class="status">🟢 Ready</div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "attendanceQueue";
+    const WEBAPP_URL = "https://script.google.com/macros/s/AKfycbztiKlVlhBaejNYwmTVq0fPHT_iRf1ShLzoWQ_M45PQbWRk74PQdpF76p9POY0YAPbB/exec";
+
+    function loadQueue() { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); }
+    function saveQueue(queue) { localStorage.setItem(STORAGE_KEY, JSON.stringify(queue)); }
+
+    function generateUUID() {
+      return 'xxxx-4xxx-yxxx-xxxx'.replace(/[xy]/g, c => {
+        const r = Math.random()*16|0;
+        const v = c==='x'? r : (r&0x3|0x8);
+        return v.toString(16);
+      });
+    }
+
+    function updateStatus() {
+      const queue = loadQueue();
+      const statusEl = document.getElementById("status");
+      if (!navigator.onLine) statusEl.textContent = "🔴 Offline";
+      else if (queue.length > 0) statusEl.textContent = `🟡 Pending sync (${queue.length})`;
+      else statusEl.textContent = "🟢 All data synced";
+    }
+
+    async function syncQueue() {
+      const queue = loadQueue();
+      if (queue.length === 0 || !navigator.onLine) { updateStatus(); return; }
+
+      try {
+        const res = await fetch(WEBAPP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: queue, device: navigator.userAgent })
+        });
+        const result = await res.json();
+        console.log("Server response:", result);
+        if (res.ok && result.status === "ok") saveQueue([]);
+      } catch (e) {
+        console.error("Sync failed:", e);
+        alert("⚠️ Sync failed. Check console for details.");
+      }
+      updateStatus();
+    }
+
+    document.getElementById("attendanceForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const itsNo = document.getElementById("itsNo").value.trim();
+      if (itsNo.length !== 8 || isNaN(itsNo)) {
+        alert("❌ Please enter a valid 8-digit ITS number");
+        return;
+      }
+      const queue = loadQueue();
+      queue.push({ id: generateUUID(), itsNo, ts: new Date().toISOString() });
+      saveQueue(queue);
+      document.getElementById("itsNo").value = "";
+      updateStatus();
+      syncQueue();
+    });
+
+    document.getElementById("syncNow").addEventListener("click", syncQueue);
+
+    // Initial status
+    updateStatus();
+    setInterval(syncQueue, 15000);
+    window.addEventListener("online", updateStatus);
+    window.addEventListener("offline", updateStatus);
+  </script>
+</body>
+</html>
